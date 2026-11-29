@@ -35,20 +35,23 @@ class OperationalEventIn(BaseModel):
     entity_type: str = Field(min_length=2, max_length=80)
     entity_id: str = Field(min_length=1, max_length=160)
     action: str = Field(min_length=2, max_length=120)
-    actor_id: str | None = Field(default=None, max_length=160)
+    model_config = {"extra": "forbid"}
     status: str | None = Field(default=None, max_length=80)
     details: dict = {}
     occurred_at: datetime | None = None
 
 @router.post('/events', status_code=201)
 def append_event(body: OperationalEventIn, authorization: str | None = Header(None)):
-    auth('sentinel.alerts.write', authorization)
+    principal = auth('sentinel.alerts.write', authorization)
+    actor_id = str(principal.get('id') or principal.get('sub') or '').strip()
+    if not actor_id:
+        raise HTTPException(401, 'JANUS principal has no stable subject')
     ensure_schema()
     with conn() as c:
         return c.execute('''INSERT INTO sentinel_operational_events
             (id,source_system,module,entity_type,entity_id,action,actor_id,status,details,occurred_at,created_at)
             VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *''',
-            (str(uuid4()),body.source_system,body.module,body.entity_type,body.entity_id,body.action,body.actor_id,body.status,body.details,body.occurred_at or now(),now())).fetchone()
+            (str(uuid4()),body.source_system,body.module,body.entity_type,body.entity_id,body.action,actor_id,body.status,body.details,body.occurred_at or now(),now())).fetchone()
 
 @router.get('/events')
 def list_events(source_system: str | None = None, module: str | None = None, entity_type: str | None = None, entity_id: str | None = None, limit: int = 200, authorization: str | None = Header(None)):
