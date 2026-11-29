@@ -17,8 +17,13 @@ def auth(p,h):
   if e.code in (401,403):raise HTTPException(401,'JANUS token invalid or expired')
   raise HTTPException(503,'JANUS authorization unavailable')
  except Exception:raise HTTPException(503,'JANUS authorization unavailable')
- perms=set((d.get('principal') or {}).get('permissions') or [])
+ principal=d.get('principal') or {}
+ if d.get('active') is False or not isinstance(principal,dict):raise HTTPException(401,'JANUS token invalid or expired')
+ perms=set(principal.get('permissions') or [])
  if p not in perms and 'ung.admin' not in perms:raise HTTPException(403,f'Missing JANUS permission: {p}')
+ subject=str(principal.get('id') or principal.get('sub') or '').strip()
+ if not subject:raise HTTPException(401,'JANUS principal has no stable subject')
+ return principal
 def conn():
  if not DB:raise HTTPException(503,'database_not_configured')
  return psycopg.connect(DB,row_factory=dict_row)
