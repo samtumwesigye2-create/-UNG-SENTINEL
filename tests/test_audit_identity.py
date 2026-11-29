@@ -1,6 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
+import app  # Load the application before its mounted router to avoid import-order cycles.
 from operational_audit import OperationalEventIn
 
 
